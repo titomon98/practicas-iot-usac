@@ -7,3 +7,4 @@
 #define WIFI_PASSWORD "CONTRASENA_DE_TU_RED"
 #define BACKEND_URL   "http://IP_DEL_BACKEND:PUERTO/api/scan"
 #define READER_ID     "terminal-1"
+#define API_KEY       "MISMO_VALOR_QUE_TERMINAL_API_KEY"  // ver backend/.env

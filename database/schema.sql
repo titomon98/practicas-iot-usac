@@ -10,7 +10,7 @@ CREATE TABLE estudiantes (
     nombre_completo VARCHAR(150) NOT NULL,
     correo          VARCHAR(150),
     telefono        VARCHAR(20),
-    nfc_uid         VARCHAR(32) UNIQUE NOT NULL,   -- UID de su tarjeta NTAG215
+    nfc_uid         VARCHAR(32) UNIQUE,            -- UID de la tarjeta NTAG215 que tiene ahora; NULL = sin tarjeta
     fecha_registro  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     activo          BOOLEAN DEFAULT TRUE
 );
@@ -23,7 +23,7 @@ CREATE TABLE equipos (
     marca               VARCHAR(80),
     modelo              VARCHAR(80),
     serie               VARCHAR(80),
-    nfc_uid             VARCHAR(32) UNIQUE NOT NULL,    -- UID de su tag NTAG213
+    nfc_uid             VARCHAR(32) UNIQUE,             -- UID de su tag NTAG213; NULL = aún sin etiquetar
     estado              VARCHAR(20) DEFAULT 'disponible' -- 'disponible' | 'prestado' | 'mantenimiento'
         CHECK (estado IN ('disponible','prestado','mantenimiento')),
     fecha_ingreso       TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -36,8 +36,8 @@ CREATE TABLE prestamos (
     fecha_prestamo          TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     fecha_devolucion_est    TIMESTAMP,                  -- opcional: límite esperado
     fecha_devolucion_real   TIMESTAMP,                  -- NULL mientras está prestado
-    estado                  VARCHAR(20) DEFAULT 'activo' -- 'activo' | 'devuelto' | 'vencido'
-        CHECK (estado IN ('activo','devuelto','vencido'))
+    estado                  VARCHAR(20) DEFAULT 'activo' -- 'activo' | 'devuelto' (vencido se calcula en la vista)
+        CHECK (estado IN ('activo','devuelto'))
 );
 
 -- Evita que un mismo equipo tenga dos préstamos activos al mismo tiempo
@@ -55,7 +55,8 @@ SELECT
     s.carnet,
     s.nombre_completo AS estudiante,
     p.fecha_prestamo,
-    EXTRACT(EPOCH FROM (NOW() - p.fecha_prestamo))/3600 AS horas_prestado
+    EXTRACT(EPOCH FROM (NOW() - p.fecha_prestamo))/3600 AS horas_prestado,
+    COALESCE(p.fecha_devolucion_est < NOW(), FALSE) AS vencido
 FROM prestamos p
 JOIN equipos e ON e.id = p.equipo_id
 JOIN estudiantes s ON s.id = p.estudiante_id

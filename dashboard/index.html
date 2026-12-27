@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Préstamo de equipo · Laboratorio de Prototipos</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="estilos.css">
+  <script src="dashboard.js" type="module"></script>
+</head>
+<body>
+  <main id="acceso" hidden>
+    <form id="form-acceso">
+      <h1>Préstamo de equipo</h1>
+      <p class="tenue">Laboratorio de Prototipos, Universidad Mesoamericana</p>
+      <label for="clave">Clave de administrador</label>
+      <input id="clave" name="clave" type="password" autocomplete="current-password" required aria-describedby="error-acceso">
+      <p id="error-acceso" class="error" role="alert"></p>
+      <button>Entrar</button>
+    </form>
+  </main>
+
+  <div id="panel" hidden>
+    <header>
+      <p class="marca">Laboratorio de Prototipos</p>
+      <nav aria-label="Secciones">
+        <a href="#/prestamos">Préstamos</a>
+        <a href="#/equipos">Equipos</a>
+        <a href="#/estudiantes">Estudiantes</a>
+      </nav>
+      <button id="salir" type="button" class="simple">Salir</button>
+    </header>
+
+    <main>
+      <section id="prestamos" hidden>
+        <div class="columna">
+          <h1 id="titulo-prestamos" tabindex="-1">Préstamos</h1>
+          <p id="resumen-prestamos" class="alcance"></p>
+          <table id="tabla-prestamos" class="t-prestamos">
+            <thead><tr><th>Equipo</th><th>Lo tiene</th><th>Desde</th><th>Tiempo</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="columna">
+          <h2>Disponibilidad por categoría</h2>
+          <p id="resumen-existencias" class="alcance"></p>
+          <ul class="leyenda" aria-hidden="true">
+            <li class="disponible">Disponible</li><li class="prestado">Prestado</li><li class="mantenimiento">Mantenimiento</li>
+          </ul>
+          <ul id="existencias"></ul>
+        </div>
+      </section>
+
+      <section id="equipos" hidden>
+        <div class="lista">
+          <div class="cabeza">
+            <h1 tabindex="-1">Equipos</h1>
+            <a class="boton" href="#/equipos/nuevo">Registrar equipo</a>
+          </div>
+          <div class="filtros">
+            <label>Buscar<input type="search" data-filtro="texto" placeholder="Nombre, código, serie o UID"></label>
+            <label>Estado
+              <select data-filtro="estado">
+                <option value="">Todos</option>
+                <option value="disponible">Disponible</option>
+                <option value="prestado">Prestado</option>
+                <option value="mantenimiento">En mantenimiento</option>
+                <option value="sin-uid">Sin tag</option>
+              </select>
+            </label>
+            <label>Categoría<select data-filtro="categoria"><option value="">Todas</option></select></label>
+          </div>
+          <p class="alcance"><span role="status"></span> <button type="button" class="simple quitar" hidden>Quitar filtros</button></p>
+          <table class="t-equipos">
+            <thead><tr><th>Equipo</th><th>Código</th><th>Categoría</th><th>Tag</th><th>Estado</th><th><span class="oculto">Editar</span></th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <form class="alta" data-ruta="/api/equipos" data-conserva="categoria" hidden>
+          <a href="#/equipos">Volver a equipos</a>
+          <h1 tabindex="-1">Registrar equipo</h1>
+          <div class="campos">
+            <label>Nombre<input name="nombre" maxlength="150" required></label>
+            <label>Código de inventario<input name="codigo_inventario" maxlength="30" required></label>
+            <label>Categoría<input name="categoria" maxlength="80" list="categorias" required></label>
+            <label>Marca (opcional)<input name="marca" maxlength="80"></label>
+            <label>Modelo (opcional)<input name="modelo" maxlength="80"></label>
+            <label>Serie (opcional)<input name="serie" maxlength="80"></label>
+            <label>UID del tag (opcional)<input name="nfc_uid" class="uid" autocomplete="off" spellcheck="false"></label>
+          </div>
+          <datalist id="categorias"></datalist>
+          <p class="tenue">Puedes asignar el tag después. Mientras no lo tenga, el equipo no se puede prestar.</p>
+          <p class="error" role="alert"></p>
+          <button>Registrar equipo</button>
+        </form>
+      </section>
+
+      <section id="estudiantes" hidden>
+        <div class="lista">
+          <div class="cabeza">
+            <h1 tabindex="-1">Estudiantes</h1>
+            <a class="boton" href="#/estudiantes/nuevo">Registrar estudiante</a>
+          </div>
+          <div class="filtros">
+            <label>Buscar<input type="search" data-filtro="texto" placeholder="Nombre, carné, correo o UID"></label>
+            <label>Tarjeta
+              <select data-filtro="estado">
+                <option value="">Todas</option>
+                <option value="con-uid">Con tarjeta</option>
+                <option value="sin-uid">Sin tarjeta</option>
+              </select>
+            </label>
+          </div>
+          <p class="alcance"><span role="status"></span> <button type="button" class="simple quitar" hidden>Quitar filtros</button></p>
+          <table class="t-estudiantes">
+            <thead><tr><th>Estudiante</th><th>Carné</th><th>Tarjeta</th><th>Equipo que tiene</th><th><span class="oculto">Editar</span></th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <form class="alta" data-ruta="/api/estudiantes" hidden>
+          <a href="#/estudiantes">Volver a estudiantes</a>
+          <h1 tabindex="-1">Registrar estudiante</h1>
+          <div class="campos">
+            <label>Nombre completo<input name="nombre_completo" maxlength="150" autocomplete="off" required></label>
+            <label>Carné<input name="carnet" maxlength="20" autocomplete="off" required></label>
+            <label>Correo (opcional)<input name="correo" type="email" maxlength="150" autocomplete="off"></label>
+            <label>Teléfono (opcional)<input name="telefono" type="tel" maxlength="20" autocomplete="off"></label>
+            <label>UID de la tarjeta (opcional)<input name="nfc_uid" class="uid" autocomplete="off" spellcheck="false"></label>
+          </div>
+          <p class="error" role="alert"></p>
+          <button>Registrar estudiante</button>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <p id="aviso" role="status"></p>
+</body>
+</html>

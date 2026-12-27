@@ -36,10 +36,14 @@ devolución según corresponda.
 la facultad tiene ~300 estudiantes, pero trabajan en grupos de 4-5 y los
 que usan el préstamo a la vez son ~15-20. Por eso las tarjetas NTAG215
 NO se asignan de forma permanente a cada estudiante; son un pool físico
-que el administrador reasigna en la tabla `estudiantes` (actualiza qué
-carné/nombre corresponde a cada `nfc_uid`) según quién la tenga en ese
-momento, igual que las tarjetas de préstamo de laptops en una
-biblioteca. Esto evita comprar 300 tarjetas para una población activa
+que el administrador reasigna según quién la tenga en ese momento, igual
+que las tarjetas de préstamo de laptops en una biblioteca. Cada
+estudiante conserva su propia fila en `estudiantes`; lo que se mueve es
+el `nfc_uid`: en una sola transacción se pone en `NULL` el del
+estudiante anterior y se asigna al nuevo. Nunca se sobrescribe
+carné/nombre, porque eso alteraría el historial de `prestamos`. La
+reasignación se rechaza si el estudiante anterior tiene préstamos
+activos. Esto evita comprar 300 tarjetas para una población activa
 real de 15-20 personas simultáneas.
 
 ## Arquitectura
@@ -69,11 +73,12 @@ real de 15-20 personas simultáneas.
 - **Lector NFC**: PN532 (modo I2C). Lee UIDs de tags NTAG213 (equipo) y
   tarjetas NTAG215 (estudiantes) — ambos tipos Mifare/ISO14443A, se usa
   solo el UID, no se escribe nada en los tags.
-- **Backend**: Node.js + Express + PostgreSQL (`pg`). *(Punto de partida
-  propuesto — ajustable si se prefiere otro stack; aún no implementado.)*
+- **Backend**: Node.js (>= 22) + Express 5 + PostgreSQL (`pg`), en
+  `backend/`.
 - **Base de datos**: PostgreSQL. Esquema en `database/schema.sql`.
-- **Dashboard**: pendiente de definir (propuesta: React simple o panel
-  server-rendered, consumiendo el mismo backend).
+- **Dashboard**: HTML, CSS y JavaScript sin framework ni compilación, en
+  `dashboard/`. Lo sirve el mismo Express y consume la misma API; la
+  vista de préstamos se refresca cada 5 s.
 
 ## Estructura del repositorio
 
@@ -86,8 +91,16 @@ firmware/
     main.cpp            -> firmware de la terminal ESP32 + PN532
 database/
   schema.sql            -> tablas: estudiantes, equipos, prestamos + vistas
-backend/                -> (por crear)
-dashboard/              -> (por crear)
+  importar_inventario.sql -> carga masiva de equipos desde inventario.csv
+  inventario.ejemplo.csv  -> plantilla con las columnas esperadas
+backend/
+  .env.example          -> copiar como .env (gitignored)
+  src/app.js            -> rutas y lógica de la API
+  src/server.js         -> arranque y conexión a Postgres
+  test/app.test.js      -> pruebas de integración contra Postgres
+dashboard/
+  index.html, estilos.css, dashboard.js  -> panel del administrador
+  fuente/               -> Instrument Sans (licencia OFL incluida)
 docs/
   propuesta-practica.pdf (opcional, documentación académica)
 ```
@@ -97,24 +110,52 @@ docs/
 ```bash
 cd firmware
 cp include/config.h.example include/config.h
-# editar config.h con el SSID/password reales y la URL del backend
+# editar config.h con el SSID/password reales, la URL del backend y la API_KEY
 pio run                  # compila
 pio run -t upload        # sube al ESP32
 pio device monitor       # ver logs por serial (115200 baudios)
 ```
 
+## Cómo correr el backend
+
+```bash
+createdb prestamos
+psql -d prestamos -f database/schema.sql
+cd backend
+npm install
+cp .env.example .env     # editar con los datos reales
+npm run dev              # API y dashboard en http://localhost:3000
+TEST_DATABASE_URL=postgres://localhost/prestamos npm test  # usa un esquema temporal propio
+```
+
+## Cómo importar el inventario
+
+Guardar la lista como `database/inventario.csv` (CSV UTF-8, separado por
+comas, columnas en el orden de `inventario.ejemplo.csv`) y, desde la raíz:
+
+```bash
+psql -d prestamos -f database/importar_inventario.sql
+```
+
+Se puede repetir: actualiza los datos descriptivos por código de
+inventario y conserva tag, estado y préstamos. Los tags se asignan
+después desde el dashboard.
+
 ## Modelo de datos (resumen)
 
-- `estudiantes`: carné, nombre, nfc_uid (UID de su tarjeta NTAG215)
+- `estudiantes`: carné, nombre, nfc_uid (UID de la tarjeta NTAG215 que
+  tiene asignada en este momento; `NULL` si no tiene)
 - `equipos`: código de inventario, categoría, nfc_uid (UID de su tag
-  NTAG213), estado (`disponible` | `prestado` | `mantenimiento`)
+  NTAG213; `NULL` si aún no está etiquetado), estado (`disponible` | `prestado` | `mantenimiento`)
 - `prestamos`: estudiante_id, equipo_id, fecha_prestamo,
-  fecha_devolucion_real, estado (`activo` | `devuelto` | `vencido`).
+  fecha_devolucion_real, estado (`activo` | `devuelto`).
   Restricción: un equipo no puede tener dos préstamos `activo` a la vez.
+  "Vencido" no es un estado: se calcula en `vista_prestamos_activos` como
+  `fecha_devolucion_est < now()`.
 - Vistas: `vista_prestamos_activos` (para el dashboard en tiempo real),
   `vista_existencias_por_categoria`.
 
-## Lógica de la API (pendiente de implementar)
+## Lógica de la API
 
 `POST /api/scan { uid, reader_id }` debe:
 1. Buscar el UID en `estudiantes`. Si existe, guardar como "estudiante en
@@ -126,10 +167,29 @@ pio device monitor       # ver logs por serial (115200 baudios)
      - Si el equipo está `prestado` y el préstamo activo es de ese mismo
        estudiante → cerrar préstamo (`fecha_devolucion_real = now()`),
        marcar equipo `disponible`.
+     - Si está prestado a otro estudiante o en `mantenimiento` →
+       responder error sin modificar nada.
    - Si no hay estudiante en espera → responder error "tap primero tu
      tarjeta".
+   - Cada tap de tarjeta vale para un solo equipo. Así, un tag que se
+     queda sobre el lector no convierte el préstamo en devolución.
 3. Responder JSON con el resultado para que el firmware lo loguee (y a
    futuro, para feedback en una pantalla/LED en la terminal).
+
+Todas las rutas exigen el encabezado `X-API-Key`, con dos claves
+distintas en `backend/.env`: `TERMINAL_API_KEY` solo sirve para
+`/api/scan` (es la `API_KEY` de `config.h`) y `ADMIN_API_KEY` solo para
+las rutas administrativas:
+
+| Ruta | Uso |
+|---|---|
+| `GET`, `POST /api/estudiantes` | Listar y registrar |
+| `PUT /api/estudiantes/:id/tarjeta` | Asignar tarjeta (`nfc_uid`) o retirarla (`null`) |
+| `GET`, `POST /api/equipos` | Listar y registrar |
+| `PUT /api/equipos/:id/tag` | Asignar tag (`nfc_uid`) o retirarlo (`null`) |
+| `PUT /api/equipos/:id/estado` | `disponible` o `mantenimiento` |
+| `GET /api/prestamos/activos` | Préstamos abiertos |
+| `GET /api/existencias` | Conteo por categoría |
 
 ## Hoja de ruta (13 fases, 250 horas — ver propuesta de práctica)
 
@@ -139,11 +199,11 @@ pio device monitor       # ver logs por serial (115200 baudios)
 | 2 | Arquitectura de la solución | 15 | Hecho |
 | 3 | Modelo de base de datos | 12 | Hecho (`database/schema.sql`) |
 | 4 | Selección de tecnología NFC | 15 | Hecho (PN532 + NTAG213/215) |
-| 5 | Backend / API | 40 | Pendiente |
+| 5 | Backend / API | 40 | En progreso (`backend/`) |
 | 6 | Firmware IoT | 28 | En progreso (`firmware/`) |
-| 7 | Dashboard administrativo | 38 | Pendiente |
+| 7 | Dashboard administrativo | 38 | En progreso (`dashboard/`) |
 | 8 | Reportes y notificaciones | 14 | Pendiente |
-| 9 | Etiquetado e ingreso del inventario real | 15 | Pendiente |
+| 9 | Etiquetado e ingreso del inventario real | 15 | En progreso (importación lista; faltan datos y tags) |
 | 10 | Pruebas de integración | 18 | Pendiente |
 | 11 | Documentación | 14 | Pendiente |
 | 12 | Capacitación al personal | 8 | Pendiente |
