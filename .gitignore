@@ -1,0 +1,12 @@
+# Firmware
+firmware/include/config.h
+firmware/.pio/
+firmware/.vscode/
+
+# Backend
+backend/node_modules/
+backend/.env
+
+# General
+.DS_Store
+*.log

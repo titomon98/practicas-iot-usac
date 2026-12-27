@@ -1,0 +1,9 @@
+#pragma once
+
+// Copia este archivo como "config.h" (NO subas config.h a GitHub)
+// y rellena tus datos reales.
+
+#define WIFI_SSID     "NOMBRE_DE_TU_RED"
+#define WIFI_PASSWORD "CONTRASENA_DE_TU_RED"
+#define BACKEND_URL   "http://IP_DEL_BACKEND:PUERTO/api/scan"
+#define READER_ID     "terminal-1"
